@@ -1,0 +1,143 @@
+name: Infinite Development Loop
+
+# 모든 push에 반응 (봇 커밋 포함)
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  auto-loop:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # 봇이 push할 수 있도록 token 사용
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+
+      - name: Install Claude Code
+        run: |
+          npm install -g @anthropic-ai/claude-code
+
+      - name: Configure Claude
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          mkdir -p ~/.config/claude
+          echo '{"apiKey":"'$ANTHROPIC_API_KEY'"}' > ~/.config/claude/config.json
+
+      - name: Run Claude Continuously
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          # 마지막 커밋 정보
+          LAST_COMMIT=$(git log -1 --pretty=%B)
+          COMMIT_COUNT=$(git rev-list --count HEAD)
+
+          echo "📊 Current State:"
+          echo "  Total Commits: $COMMIT_COUNT"
+          echo "  Last Commit: $LAST_COMMIT"
+
+          claude --print \
+            --dangerously-skip-permissions \
+            --allowed-tools "Read Write Edit Bash Glob Grep TodoWrite Task" \
+            "Current commit count: $COMMIT_COUNT
+Last commit: '$LAST_COMMIT'
+
+Continue development based on the project roadmap:
+
+1. Check ARCHITECTURE.md for the current phase
+2. Review recent changes in git history
+3. Identify the next logical task
+4. Implement it
+
+Current phases:
+- Phase 1: HTML Parser + Basic Rendering ✅ (if completed)
+- Phase 2: CSS Styling & Box Model (in progress?)
+- Phase 3: Images & Inline Layout
+- Phase 4: JavaScript Integration
+
+IMPORTANT:
+- Make meaningful progress with each iteration
+- Write clean, tested code
+- Update documentation as you go
+- If current phase is complete, move to next phase
+- If stuck, try a different approach or smaller task
+
+Implement the next feature now." > claude-output.txt
+
+          cat claude-output.txt
+
+      - name: Build and Test
+        continue-on-error: true
+        run: |
+          echo "🔨 Building..."
+          make build || echo "Build failed, but continuing..."
+
+          echo "🧪 Testing..."
+          make test || echo "Tests not available yet"
+
+      - name: Check changes
+        id: changes
+        run: |
+          if [[ -n $(git status -s) ]]; then
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+            echo "✅ Changes detected"
+          else
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+            echo "ℹ️ No changes made"
+          fi
+
+      - name: Commit and Push (Loop Continues)
+        if: steps.changes.outputs.has_changes == 'true'
+        run: |
+          git config user.name 'Claude Bot'
+          git config user.email 'claude-bot@users.noreply.github.com'
+
+          git add .
+
+          # 커밋 메시지 생성
+          SUMMARY=$(head -n 10 claude-output.txt | sed 's/^/  /')
+
+          git commit -m "🤖 Auto-development iteration
+
+$SUMMARY
+
+---
+This will trigger the next iteration automatically.
+Co-Authored-By: Claude <noreply@anthropic.com>"
+
+          # Push → 다시 이 workflow가 실행됨 (무한 루프)
+          git push
+
+          echo "🔄 Pushed! Next iteration will start automatically..."
+
+      - name: Stop condition check
+        if: steps.changes.outputs.has_changes == 'false'
+        run: |
+          echo "🛑 No changes made. Claude might be done or stuck."
+          echo "This is a natural stopping point."
+
+          # 옵션: 이슈 생성
+          # gh issue create --title "Auto-dev stopped: No changes" --body "Review needed"
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "## 🤖 Auto-Development Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Iteration:** #${{ github.run_number }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Changes:** ${{ steps.changes.outputs.has_changes }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Claude Output:" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          head -n 50 claude-output.txt >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY

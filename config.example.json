@@ -1,0 +1,25 @@
+{
+  "browser": {
+    "headless": false,
+    "start_url": "https://www.google.com",
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+    "window_width": 1280,
+    "window_height": 720,
+    "enable_devtools": true,
+    "extensions": []
+  },
+  "server": {
+    "port": 8080,
+    "host": "localhost",
+    "enable_cors": true,
+    "enable_auth": false,
+    "log_level": "info"
+  },
+  "agent": {
+    "skills_path": "./.claude/skills",
+    "enabled_skills": [],
+    "max_concurrent": 5,
+    "timeout": 300,
+    "auto_load_skills": true
+  }
+}
